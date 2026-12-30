@@ -7,8 +7,9 @@ Mit dieser kleinen Menüleisten-App kannst du ChatGPT bestimmte macOS-Freigaben 
 ## So funktioniert es
 
 - **Nur Downloads abschalten?** Klicke im Schild-Menü auf **Dateien & Ordner**. Das öffnet die Systemeinstellungen. Schalte dort unter ChatGPT den Zugriff auf Downloads aus. Prüfe auch den Festplattenvollzugriff.
-- **Mehrere Rechte auf einmal entziehen?** Wähle **Mac-Freigaben jetzt entziehen**. Lies die Liste und bestätige. Speichere vorher deine Arbeit.
-- **Später automatisch entziehen?** Starte ChatGPT und wähle eine Zeit. Bestätige mit Touch ID oder dem Mac-Passwort. Freigaben erteilst du selbst in macOS. Der Timer erteilt keine Rechte.
+- **Mehrere Rechte auf einmal entziehen?** Wähle **Zugriff entziehen**. Lies die Liste und bestätige. Speichere vorher deine Arbeit.
+- **Zugriff wieder erteilen?** Wähle **Zugriff erteilen**, dann den gewünschten Bereich. Die Anleitung führt dich zu den Systemeinstellungen. Dort schaltest du ChatGPT selbst ein. Ein bereits laufender Timer bleibt aktiv.
+- **Später automatisch entziehen?** Starte ChatGPT und wähle **Temporären Zugriff einrichten**. Wähle Dauer und Bereich. Wenn du bereits alle benötigten Rechte vergeben hast, wähle **Keine neuen Rechte erteilen**. Bestätige mit Touch ID oder dem Mac-Passwort. Freigaben erteilst du selbst in macOS. Der Timer erteilt keine Rechte.
 
 **Wichtig:** Der Timer betrifft alle zwölf aufgeführten Bereiche, auch früher erteilte Freigaben. Er endet vorzeitig, wenn du eine der beiden Apps regulär beendest. Nach dem Ruhezustand wird die Frist beim Aufwachen geprüft. Bei einem Absturz oder erzwungenem Beenden kann der Widerruf bis zum nächsten Start von Codex Zugriff ausbleiben.
 

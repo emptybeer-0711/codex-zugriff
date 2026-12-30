@@ -117,7 +117,9 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
     i.target = self
     i.tag = tag
     i.isEnabled = action != nil
-    i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    if !["🔴", "🟢", "⏱️"].contains(where: { title.hasPrefix($0) }) {
+      i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    }
     i.toolTip = hint
     i.setAccessibilityHelp(hint)
     menu.addItem(i)
@@ -126,36 +128,24 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     menu.autoenablesItems = false
     menu.delegate = self
-    header("ChatGPT hat deine Downloads sortiert?", "Entziehe der App ihre Mac-Freigaben jetzt oder per Timer.")
-    item(
-      "Mac-Freigaben jetzt entziehen …", "hand.raised", #selector(manual),
-      "Zeigt vor der Bestätigung, welche Rechte betroffen sind.")
-    menu.addItem(.separator())
-    menu.addItem(.sectionHeader(title: "Automatisch entziehen"))
-    status.toolTip = "Der Timer erteilt keine Rechte. Freigaben gibst du selbst in macOS."
+    header("ChatGPT auf diesem Mac", "Du erteilst Rechte in macOS. Der Timer hilft beim Entziehen.")
+    status.toolTip = "Ein aktiver Timer erfasst auch zuvor gewährte Freigaben."
     status.isEnabled = false
     menu.addItem(status)
-    for (t, n) in [
-      ("Nach 15 Minuten", 15), ("Nach 1 Stunde", 60), ("Beim Beenden von ChatGPT", -1),
-    ] {
-      let hint =
-        n < 0
-        ? "Entzieht Freigaben, sobald eine der beiden Apps beendet wird."
-        : "Startet nach Bestätigung. Beim Beenden einer der Apps greift der Widerruf früher."
-      options.append(item(t, "timer", #selector(start(_:)), hint, n))
-    }
+    item(
+      "🔴  Zugriff entziehen …", "hand.raised", #selector(manual),
+      "Zeigt die zwölf Bereiche vor dem gemeinsamen Widerruf.")
+    item(
+      "🟢  Zugriff erteilen …", "plus.circle", #selector(grant),
+      "Wähle einen Bereich und schalte ChatGPT selbst in macOS ein.")
+    options.append(
+      item(
+        "⏱️  Temporären Zugriff einrichten …", "timer", #selector(start(_:)),
+        "Wähle einen Zeitraum. Nach dem Timerstart öffnet sich die gewünschte Einstellung."))
     menu.addItem(.separator())
     header("Einzelne Rechte ändern", "Klick öffnet macOS. Dort schaltest du ChatGPT ein oder aus.")
     notice.isEnabled = false
     menu.addItem(notice)
-    let panels = [
-      ("Festplattenvollzugriff", "Zugriff auf geschützte Daten wie Mailarchive verwalten."),
-      ("Dateien & Ordner", "Ordner wie Dokumente und Downloads einzeln freigeben."),
-      ("Automation", "Wählen, welche Apps ChatGPT per Skript steuern darf."),
-      ("Bedienungshilfen", "Klicks und Texteingaben in anderen Apps erlauben."),
-      ("Bildschirmaufnahme", "Zugriff auf sichtbare Bildschirminhalte verwalten."),
-      ("Fotos", "Zugriff auf Bilder und Videos der Fotomediathek ändern."),
-    ]
     for (n, panel) in panels.enumerated() {
       let link = item(
         panel.0 + " …", "arrow.up.forward.square", #selector(settings(_:)), panel.1, n)
@@ -174,7 +164,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       "Bei aktivem Timer werden die Freigaben sofort entzogen.")
     if CommandLine.arguments.contains("--check-menu") {
       let actions = menu.items.filter { $0.action != nil }
-      precondition(actions.count == 13 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
+      precondition(actions.count == 12 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
       precondition(links.count == 6 && links.allSatisfy { $0.0.action == #selector(settings(_:)) })
       func verifyDots(_ expected: [NSColor]) {
         for (i, color) in expected.enumerated() {
@@ -194,7 +184,15 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       refreshLabels(Array(repeating: "Erlaubt", count: 6))
       precondition(notice.isHidden)
       verifyDots(Array(repeating: .systemGreen, count: 6))
-      print("OK: 13 actions, 6 links, all status modes")
+      for timed in [true, false] {
+        let (a, area, period) = picker(timed: timed)
+        precondition(area.numberOfItems == (timed ? 7 : 6) && area.indexOfSelectedItem == 1)
+        precondition(
+          period.itemTitles == durations.map { $0.0 } && durations.map { $0.1 } == [15, 60, -1])
+        precondition(
+          instructions.count == panels.count && (a.accessoryView?.frame.height ?? 0) > 35)
+      }
+      print("OK: 12 actions, 6 links, both guides, all durations and status modes")
       exit(0)
     }
     bar.menu = menu
@@ -283,18 +281,96 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       revoke()
     }
   }
-  @objc func start(_ sender: NSMenuItem) {
-    guard deadline == 0, auth == nil else { return }
-    guard running else {
-      alert("ChatGPT zuerst starten", "Der Timer gilt für die laufende ChatGPT-App.")
+  let panels = [
+    ("Festplattenvollzugriff", "Zugriff auf geschützte Daten wie Mailarchive verwalten."),
+    ("Dateien & Ordner", "Ordner wie Dokumente und Downloads einzeln freigeben."),
+    ("Automation", "Wählen, welche Apps ChatGPT per Skript steuern darf."),
+    ("Bedienungshilfen", "Klicks und Texteingaben in anderen Apps erlauben."),
+    ("Bildschirmaufnahme", "Zugriff auf sichtbare Bildschirminhalte verwalten."),
+    ("Fotos", "Zugriff auf Bilder und Videos der Fotomediathek ändern."),
+  ]
+  let durations = [("15 Minuten", 15), ("1 Stunde", 60), ("Bis ChatGPT beendet wird", -1)]
+  let instructions = [
+    "Schalte ChatGPT nur ein, wenn Zugriff auf geschützte Daten wie Mailarchive nötig ist. Für Downloads genügt oft „Dateien & Ordner“.",
+    "Öffne den Eintrag ChatGPT und aktiviere nur den gewünschten Ordner, etwa Downloads. Fehlt er, fordere den Zugriff zuerst in ChatGPT an.",
+    "Öffne ChatGPT und aktiviere nur die App, die ChatGPT steuern soll. Fehlt sie, starte die entsprechende Aktion zuerst in ChatGPT.",
+    "Schalte ChatGPT ein, damit es klicken und Texte eingeben darf.",
+    "Schalte ChatGPT ein, damit es Bildschirminhalte erfassen darf.",
+    "Wähle bei ChatGPT aus, welche Fotos und Videos du freigeben möchtest.",
+  ]
+  func picker(timed: Bool) -> (NSAlert, NSPopUpButton, NSPopUpButton) {
+    let a = NSAlert()
+    let area = NSPopUpButton(frame: .zero, pullsDown: false)
+    area.addItems(withTitles: panels.map { $0.0 })
+    area.selectItem(at: 1)
+    let duration = NSPopUpButton(frame: .zero, pullsDown: false)
+    duration.addItems(withTitles: durations.map { $0.0 })
+    let group = NSStackView()
+    group.orientation = .vertical
+    group.alignment = .leading
+    group.spacing = 6
+    func add(_ name: String, _ button: NSPopUpButton) {
+      group.addArrangedSubview(NSTextField(labelWithString: name))
+      group.addArrangedSubview(button)
+      button.widthAnchor.constraint(equalToConstant: 335).isActive = true
+    }
+    if timed {
+      add("Wann sollen die Freigaben enden?", duration)
+      area.addItem(withTitle: "Keine neuen Rechte erteilen")
+    }
+    add("Welchen Bereich möchtest du öffnen?", area)
+    group.frame = NSRect(origin: .zero, size: group.fittingSize)
+    a.accessoryView = group
+    a.messageText = timed ? "Temporären Zugriff einrichten" : "ChatGPT Zugriff erteilen"
+    a.informativeText =
+      timed
+      ? "Zuerst startest du den Timer. Danach kannst du ChatGPT in macOS selbst freischalten. Der Widerruf betrifft alle zwölf Bereiche, auch bisherige Freigaben."
+      : "Wähle einen Bereich. Im nächsten Schritt zeigen wir dir, was du in macOS einschalten musst."
+        + (deadline == 0
+          ? " Ohne Timer bleiben Freigaben bestehen, bis du sie änderst."
+          : " Der laufende Timer gilt auch für neue Freigaben.")
+    a.addButton(withTitle: "Weiter")
+    a.addButton(withTitle: "Abbrechen").keyEquivalent = "\u{1b}"
+    return (a, area, duration)
+  }
+  @objc func grant() { configure(timed: false) }
+  @objc func start(_ sender: NSMenuItem) { configure(timed: true) }
+  func configure(timed: Bool) {
+    guard auth == nil, !busy else { return }
+    if timed {
+      guard deadline == 0, !prefs.bool(forKey: "failed") else { return }
+      guard running else {
+        alert("ChatGPT zuerst starten", "Der Timer gilt für die laufende ChatGPT-App.")
+        return
+      }
+    }
+    let g = generation
+    NSApp.activate(ignoringOtherApps: true)
+    let (a, area, duration) = picker(timed: timed)
+    guard a.runModal() == .alertFirstButtonReturn, generation == g else { return }
+    let index = area.indexOfSelectedItem
+    let hasArea = panels.indices.contains(index)
+    let guide = hasArea ? "Öffne in macOS „" + panels[index].0 + "“.\n" + instructions[index] : ""
+    if !timed {
+      if hasArea
+        && alert("„" + panels[index].0 + "“ freigeben", guide, "Systemeinstellungen öffnen")
+        && generation == g
+      {
+        open(index)
+      }
       return
     }
-    let minutes = sender.tag
+    let (period, minutes) = durations[duration.indexOfSelectedItem]
+    let next =
+      hasArea
+      ? "Nach dem Timerstart öffnet sich die Systemeinstellung.\n" + instructions[index] + "\n\n"
+      : ""
     guard
       alert(
-        sender.title,
-        "Der Timer erteilt keine Rechte. Gib bei Bedarf einzelne Bereiche selbst in macOS frei. Der Timer endet spätestens beim regulären Beenden einer der beiden Apps. Bei Absturz oder erzwungenem Beenden kann sich der Widerruf bis zum nächsten Start verschieben.\n\n"
-          + scope, "Timer einrichten")
+        "Timer starten · " + period,
+        next
+          + "Beim Beenden einer der beiden Apps greift der Widerruf sofort, auch bei einem verlangten Neustart. Nach einem Absturz kann er sich bis zum nächsten Start verschieben.\n\n"
+          + scope, "Timer starten"), generation == g, running
     else { return }
     let ctx = LAContext()
     auth = ctx
@@ -312,7 +388,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.clockLimit =
           minutes < 0 ? nil : ContinuousClock.now.advanced(by: .seconds(minutes * 60))
         self.tick()
-        self.open(1)
+        if hasArea && self.deadline != 0 && self.generation == g { self.open(index) }
       }
     }
   }

@@ -25,11 +25,16 @@ bash build.sh
 
 Der letzte ausgegebene Pfad führt zur erstellten App. Öffne den Pfad im Finder mit **⌘⇧G**, verschiebe die App in deinen Programme-Ordner und starte sie. Oben in der Menüleiste erscheint ein Schild. Der Build ist lokal signiert und enthält zwei Selbsttests mit Testdaten. Dafür werden keine ChatGPT-Rechte geändert.
 
-## Was zeigen die Punkte?
+## Was zeigen die Statuszeichen?
 
-🟢 Erlaubt · 🔴 Abgelehnt · 🟠 Teilweise · ⚪ Unbekannt
+🟢 Erlaubt · 🔴 Abgelehnt · 🟠 Teilweise
 
-Die Punkte beziehen sich auf lesbare, gespeicherte Entscheidungen für ChatGPT. Ein grauer Punkt heißt, dass eine Angabe fehlt oder nicht eindeutig lesbar ist. Mehrere Ordner oder Apps werden zusammengefasst. Fahre für Details mit der Maus über den Eintrag. Prüfe die wirksamen Rechte unter **Systemeinstellungen → Datenschutz & Sicherheit**.
+- **○ Keine Entscheidung gespeichert** – Beide Datenbanken waren lesbar und enthielten für diesen Bereich keinen passenden ChatGPT-Eintrag. Das kann nach einem Widerruf oder vor der ersten Anfrage vorkommen.
+- **? Status nicht lesbar** – Die Abfrage war unvollständig und es fehlt ein passender Eintrag oder ein Wert lässt sich nicht auswerten.
+
+Keines der beiden Zeichen bestätigt eine Sperre.
+
+Die Punkte beziehen sich auf lesbare, gespeicherte Entscheidungen für ChatGPT. Bei unvollständiger Abfrage zählen nur die tatsächlich gefundenen Einträge. Mehrere Ordner oder Apps werden zusammengefasst. Fahre für Details mit der Maus über den Eintrag. Prüfe die wirksamen Rechte unter **Systemeinstellungen → Datenschutz & Sicherheit**.
 
 Die Anzeige liest beim Öffnen des Menüs lokale macOS-Datenschutzdatenbanken schreibgeschützt. Deren internes Format kann sich ändern. Die optionale Einrichtungshilfe erklärt den Festplattenvollzugriff für Codex Zugriff. Dieses weitreichende Recht kann auch den Zugriff auf persönliche Daten ermöglichen. Du kannst es weglassen. Selbst mit diesem Recht können Angaben fehlen.
 

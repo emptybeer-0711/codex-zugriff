@@ -85,11 +85,13 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(row)
   }
   func refreshLabels(_ states: [String] = PermissionStatus.labels()) {
-    let missing = states.filter { $0 == "Unbekannt" }.count
-    notice.isHidden = missing == 0
+    let missing = states.contains(PermissionStatus.unreadable)
+    let empty = states.contains(PermissionStatus.absent)
+    notice.isHidden = !missing && !empty
     notice.title =
-      missing == states.count
-      ? "Grau bedeutet unbekannt · in macOS prüfen" : "Grauer Punkt · Status nicht lesbar"
+      missing && empty
+      ? "○ Keine Entscheidung   ? Nicht lesbar"
+      : missing ? "? Status nicht lesbar · in macOS prüfen" : "○ Keine Entscheidung gespeichert"
     for ((entry, hint), state) in zip(links, states) {
       let color: NSColor
       switch state {
@@ -101,8 +103,11 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let text = state.replacingOccurrences(of: "*", with: " für erfasste Einträge")
       // Menu images can be hidden by macOS. Keep the indicator in the title.
       entry.image = nil
+      let symbol =
+        state == PermissionStatus.unreadable ? "?" : state == PermissionStatus.absent ? "○" : "●"
       let dot = NSMutableAttributedString(
-        string: "●  ", attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 13)])
+        string: symbol + "  ",
+        attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 13)])
       dot.append(NSAttributedString(string: panelsTitle[entry.tag]))
       entry.attributedTitle = dot
       entry.toolTip = text + ". " + hint
@@ -166,21 +171,31 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let actions = menu.items.filter { $0.action != nil }
       precondition(actions.count == 12 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
       precondition(links.count == 6 && links.allSatisfy { $0.0.action == #selector(settings(_:)) })
-      func verifyDots(_ expected: [NSColor]) {
+      func verifyDots(_ expected: [NSColor], symbols: String = "●●●●●●") {
         for (i, color) in expected.enumerated() {
           guard let title = links[i].0.attributedTitle else { fatalError("Missing indicator") }
-          precondition(title.string == "●  " + panelsTitle[i])
+          precondition(title.string == String(Array(symbols)[i]) + "  " + panelsTitle[i])
           precondition(
             (title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == color)
         }
       }
-      refreshLabels(Array(repeating: "Unbekannt", count: 6))
-      verifyDots(Array(repeating: .systemGray, count: 6))
-      precondition(!notice.isHidden && links.allSatisfy { !$0.0.title.contains("Unbekannt") })
+      refreshLabels(PermissionStatus.labels(system: nil, user: [:]))
+      verifyDots(Array(repeating: .systemGray, count: 6), symbols: "??????")
+      precondition(
+        !notice.isHidden
+          && links.allSatisfy { $0.0.toolTip?.hasPrefix(PermissionStatus.unreadable) == true })
+      refreshLabels(PermissionStatus.labels(system: [:], user: [:]))
+      verifyDots(Array(repeating: .systemGray, count: 6), symbols: "○○○○○○")
+      precondition(
+        !notice.isHidden
+          && links.allSatisfy { $0.0.toolTip?.hasPrefix(PermissionStatus.absent) == true })
       refreshLabels([
-        "Erlaubt", "Abgelehnt*", "Teilweise", "Unbekannt", "Abgelehnt", "Zugriff erlaubt*",
+        "Erlaubt", "Abgelehnt*", "Teilweise", PermissionStatus.unreadable, PermissionStatus.absent,
+        "Zugriff erlaubt*",
       ])
-      verifyDots([.systemGreen, .systemRed, .systemOrange, .systemGray, .systemRed, .systemGreen])
+      verifyDots(
+        [.systemGreen, .systemRed, .systemOrange, .systemGray, .systemGray, .systemGreen],
+        symbols: "●●●?○●")
       refreshLabels(Array(repeating: "Erlaubt", count: 6))
       precondition(notice.isHidden)
       verifyDots(Array(repeating: .systemGreen, count: 6))
@@ -244,7 +259,11 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   @objc func setup() {
     let guide = """
-      Grün bedeutet erlaubt, Rot abgelehnt und Orange teilweise erlaubt. Bei Grau fehlt eine eindeutige Angabe. Graue Punkte sagen nichts darüber aus, ob der Zugriff erlaubt ist.
+      Grün bedeutet erlaubt, Rot abgelehnt und Orange teilweise erlaubt.
+
+      ○ Keine Entscheidung gespeichert. Beide Datenbanken waren lesbar. Für diesen Bereich wurde kein ChatGPT-Eintrag gefunden. Das kann nach einem Widerruf vorkommen.
+
+      ? Status nicht lesbar. Daten fehlen oder lassen sich nicht zuverlässig auswerten. Keines der beiden Zeichen bestätigt eine Sperre.
 
       Die Punkte zeigen beim Öffnen gespeicherte Entscheidungen für ChatGPT. Bei mehreren Ordnern oder Apps zählen nur lesbare Einträge. Prüfe einzelne Rechte direkt in macOS.
 
@@ -254,7 +273,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
       Öffne danach das Menü erneut. Falls macOS einen Neustart der App verlangt, beachte, dass beim Beenden ein aktiver Timer sofort die Freigaben entzieht.
       """
-    if alert("Was bedeuten die Punkte?", guide, "Festplattenvollzugriff öffnen") { open(0) }
+    if alert("Was bedeuten die Zeichen?", guide, "Festplattenvollzugriff öffnen") { open(0) }
   }
   let scope =
     "Der Widerruf betrifft die ChatGPT-App auf diesem Mac. macOS entfernt auch frühere Ablehnungen und kann erneut fragen.\n\nBetroffene Bereiche\n"

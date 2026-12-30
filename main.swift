@@ -1,0 +1,375 @@
+import AppKit
+import LocalAuthentication
+
+let target = "com.openai.codex"
+let services = [
+  ("SystemPolicyAllFiles", "Festplattenvollzugriff"), ("SystemPolicyAppData", "App-Daten"),
+  ("SystemPolicyDocumentsFolder", "Dokumente"), ("SystemPolicyDesktopFolder", "Schreibtisch"),
+  ("SystemPolicyDownloadsFolder", "Downloads"), ("SystemPolicyNetworkVolumes", "Netzlaufwerke"),
+  ("SystemPolicyRemovableVolumes", "Wechseldatenträger"), ("AppleEvents", "Automation"),
+  ("Accessibility", "Bedienungshilfen"), ("ScreenCapture", "Bildschirmaufnahme"),
+  ("Photos", "Fotos"), ("PhotosAdd", "Fotos hinzufügen"),
+]
+func reset(_ run: ([String]) -> Bool) -> [String] {
+  services.compactMap { run(["reset", $0.0, target]) ? nil : $0.1 }
+}
+func tcc(_ args: [String]) -> Bool {
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+  p.arguments = args
+  p.standardOutput = FileHandle.nullDevice
+  do {
+    try p.run()
+    p.waitUntilExit()
+    return p.terminationStatus == 0
+  } catch { return false }
+}
+func due(_ deadline: Double, _ now: Double, _ running: Bool) -> Bool {
+  deadline != 0 && (!running || (deadline > 0 && now >= deadline))
+}
+if CommandLine.arguments.contains("--self-test") {
+  precondition(!due(0, 100, false) && !due(100, 99, true) && due(100, 100, true))
+  precondition(!due(-1, 200, true) && due(-1, 200, false) && due(300, 200, false))
+  PermissionStatus.test()
+  var calls = Set<String>()
+  let failed = reset { args in
+    precondition(
+      args.count == 3 && args.first == "reset" && args.last == "com.openai.codex"
+        && args[1] != "All")
+    calls.insert(args[1])
+    return args[1] != "Photos"
+  }
+  precondition(calls.count == 12 && failed == ["Fotos"])
+  print("OK: timer, quit, scope, failure reporting")
+  exit(0)
+}
+
+final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
+  let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  let menu = NSMenu()
+  let status = NSMenuItem()
+  let prefs = UserDefaults.standard
+  var deadline: Double {
+    get { prefs.double(forKey: "deadline") }
+    set {
+      prefs.set(newValue, forKey: "deadline")
+      prefs.synchronize()
+    }
+  }
+  var running: Bool {
+    !NSRunningApplication.runningApplications(withBundleIdentifier: target).isEmpty
+  }
+  var busy = false
+  var auth: LAContext?
+  var generation = 0
+  var clockLimit: ContinuousClock.Instant?
+  var options = [NSMenuItem]()
+  var links = [(NSMenuItem, String)]()
+  let notice = NSMenuItem()
+  var panelsTitle = [String]()
+  func header(_ title: String, _ detail: String) {
+    let row = NSMenuItem()
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: 365, height: 53))
+    for (text, y, size, weight) in [
+      (title, 27, 14, NSFont.Weight.semibold), (detail, 6, 12, .regular),
+    ] {
+      let label = NSTextField(labelWithString: text)
+      label.font = .systemFont(ofSize: CGFloat(size), weight: weight)
+      label.textColor = y == 27 ? .labelColor : .secondaryLabelColor
+      label.sizeToFit()
+      label.setFrameOrigin(NSPoint(x: 16, y: y))
+      box.frame.size.width = max(box.frame.width, label.frame.width + 32)
+      box.addSubview(label)
+    }
+    row.view = box
+    menu.addItem(row)
+  }
+  func refreshLabels(_ states: [String] = PermissionStatus.labels()) {
+    let missing = states.filter { $0 == "Unbekannt" }.count
+    notice.isHidden = missing == 0
+    notice.title =
+      missing == states.count
+      ? "Grau bedeutet unbekannt · in macOS prüfen" : "Grauer Punkt · Status nicht lesbar"
+    for ((entry, hint), state) in zip(links, states) {
+      let color: NSColor
+      switch state {
+      case "Erlaubt", "Zugriff erlaubt*": color = .systemGreen
+      case "Abgelehnt", "Abgelehnt*": color = .systemRed
+      case "Teilweise": color = .systemOrange
+      default: color = .systemGray
+      }
+      let text = state.replacingOccurrences(of: "*", with: " für erfasste Einträge")
+      // Menu images can be hidden by macOS. Keep the indicator in the title.
+      entry.image = nil
+      let dot = NSMutableAttributedString(
+        string: "●  ", attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 13)])
+      dot.append(NSAttributedString(string: panelsTitle[entry.tag]))
+      entry.attributedTitle = dot
+      entry.toolTip = text + ". " + hint
+      entry.setAccessibilityHelp(text + ". " + hint)
+    }
+  }
+  var timer: Timer?
+  @discardableResult func item(
+    _ title: String, _ symbol: String, _ action: Selector?, _ hint: String, _ tag: Int = 0
+  ) -> NSMenuItem {
+    let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+    i.target = self
+    i.tag = tag
+    i.isEnabled = action != nil
+    i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    i.toolTip = hint
+    i.setAccessibilityHelp(hint)
+    menu.addItem(i)
+    return i
+  }
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    menu.autoenablesItems = false
+    menu.delegate = self
+    header("ChatGPT hat deine Downloads sortiert?", "Entziehe der App ihre Mac-Freigaben jetzt oder per Timer.")
+    item(
+      "Mac-Freigaben jetzt entziehen …", "hand.raised", #selector(manual),
+      "Zeigt vor der Bestätigung, welche Rechte betroffen sind.")
+    menu.addItem(.separator())
+    menu.addItem(.sectionHeader(title: "Automatisch entziehen"))
+    status.toolTip = "Der Timer erteilt keine Rechte. Freigaben gibst du selbst in macOS."
+    status.isEnabled = false
+    menu.addItem(status)
+    for (t, n) in [
+      ("Nach 15 Minuten", 15), ("Nach 1 Stunde", 60), ("Beim Beenden von ChatGPT", -1),
+    ] {
+      let hint =
+        n < 0
+        ? "Entzieht Freigaben, sobald eine der beiden Apps beendet wird."
+        : "Startet nach Bestätigung. Beim Beenden einer der Apps greift der Widerruf früher."
+      options.append(item(t, "timer", #selector(start(_:)), hint, n))
+    }
+    menu.addItem(.separator())
+    header("Einzelne Rechte ändern", "Klick öffnet macOS. Dort schaltest du ChatGPT ein oder aus.")
+    notice.isEnabled = false
+    menu.addItem(notice)
+    let panels = [
+      ("Festplattenvollzugriff", "Zugriff auf geschützte Daten wie Mailarchive verwalten."),
+      ("Dateien & Ordner", "Ordner wie Dokumente und Downloads einzeln freigeben."),
+      ("Automation", "Wählen, welche Apps ChatGPT per Skript steuern darf."),
+      ("Bedienungshilfen", "Klicks und Texteingaben in anderen Apps erlauben."),
+      ("Bildschirmaufnahme", "Zugriff auf sichtbare Bildschirminhalte verwalten."),
+      ("Fotos", "Zugriff auf Bilder und Videos der Fotomediathek ändern."),
+    ]
+    for (n, panel) in panels.enumerated() {
+      let link = item(
+        panel.0 + " …", "arrow.up.forward.square", #selector(settings(_:)), panel.1, n)
+      panelsTitle.append(panel.0 + " …")
+      links.append((link, panel.1))
+    }
+    menu.addItem(.separator())
+    item(
+      "Status verstehen und einrichten …", "questionmark.circle", #selector(setup),
+      "Erklärt die Farben und die optionale Statusabfrage.")
+    item(
+      "Welche Rechte werden entzogen?", "info.circle", #selector(info),
+      "Zeigt auch das Ergebnis des letzten Widerrufs.")
+    item(
+      "Codex Zugriff beenden", "power", #selector(quit),
+      "Bei aktivem Timer werden die Freigaben sofort entzogen.")
+    if CommandLine.arguments.contains("--check-menu") {
+      let actions = menu.items.filter { $0.action != nil }
+      precondition(actions.count == 13 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
+      precondition(links.count == 6 && links.allSatisfy { $0.0.action == #selector(settings(_:)) })
+      func verifyDots(_ expected: [NSColor]) {
+        for (i, color) in expected.enumerated() {
+          guard let title = links[i].0.attributedTitle else { fatalError("Missing indicator") }
+          precondition(title.string == "●  " + panelsTitle[i])
+          precondition(
+            (title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == color)
+        }
+      }
+      refreshLabels(Array(repeating: "Unbekannt", count: 6))
+      verifyDots(Array(repeating: .systemGray, count: 6))
+      precondition(!notice.isHidden && links.allSatisfy { !$0.0.title.contains("Unbekannt") })
+      refreshLabels([
+        "Erlaubt", "Abgelehnt*", "Teilweise", "Unbekannt", "Abgelehnt", "Zugriff erlaubt*",
+      ])
+      verifyDots([.systemGreen, .systemRed, .systemOrange, .systemGray, .systemRed, .systemGreen])
+      refreshLabels(Array(repeating: "Erlaubt", count: 6))
+      precondition(notice.isHidden)
+      verifyDots(Array(repeating: .systemGreen, count: 6))
+      print("OK: 13 actions, 6 links, all status modes")
+      exit(0)
+    }
+    bar.menu = menu
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(closed(_:)), name: NSWorkspace.didTerminateApplicationNotification,
+      object: nil)
+    let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+    timer = t
+    RunLoop.main.add(t, forMode: .common)
+    if deadline != 0 { revoke() } else { tick() }
+  }
+  @objc func wake() { tick() }
+  @objc func closed(_ n: Notification) {
+    if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+      app.bundleIdentifier == target && deadline != 0
+    {
+      revoke()
+    }
+  }
+  func menuWillOpen(_ menu: NSMenu) {
+    tick()
+    refreshLabels()
+  }
+  func tick() {
+    guard !busy else { return }
+    let d = deadline
+    let now = Date().timeIntervalSince1970
+    if d != 0 && (due(d, now, running) || clockLimit.map({ ContinuousClock.now >= $0 }) == true) {
+      revoke()
+      return
+    }
+    let failed = prefs.bool(forKey: "failed")
+    let remaining = d > 0 ? "\(Int(ceil((d-now)/60))) min" : ""
+    status.title =
+      d > 0
+      ? "Widerruf in \(remaining) oder bei App-Ende"
+      : d < 0
+        ? "Widerruf beim Beenden von ChatGPT"
+        : failed ? "Widerruf unvollständig · bitte prüfen" : "Kein Timer aktiv"
+    bar.button?.image = NSImage(
+      systemSymbolName: d != 0
+        ? "timer" : failed ? "exclamationmark.triangle.fill" : "shield.lefthalf.filled",
+      accessibilityDescription: "Codex Zugriff")
+    bar.button?.title = remaining.isEmpty ? "" : " " + remaining
+    bar.button?.toolTip = "Codex Zugriff · " + status.title
+    for i in options { i.isEnabled = d == 0 && auth == nil && !failed }
+  }
+  @objc func setup() {
+    let guide = """
+      Grün bedeutet erlaubt, Rot abgelehnt und Orange teilweise erlaubt. Bei Grau fehlt eine eindeutige Angabe. Graue Punkte sagen nichts darüber aus, ob der Zugriff erlaubt ist.
+
+      Die Punkte zeigen beim Öffnen gespeicherte Entscheidungen für ChatGPT. Bei mehreren Ordnern oder Apps zählen nur lesbare Einträge. Prüfe einzelne Rechte direkt in macOS.
+
+      Optional kannst du unter „Festplattenvollzugriff“ mit + die App „Codex Zugriff“ aus deinem persönlichen Programme-Ordner hinzufügen. Wähle dafür „Codex Zugriff“, nicht „ChatGPT“.
+
+      Damit kann diese Menüleisten-App auch private Daten wie Mailarchive lesen. Sie fragt lokal nur ChatGPT-Einträge ab. Einzelne Angaben können weiterhin fehlen. Du kannst den Zugriff dort jederzeit ausschalten.
+
+      Öffne danach das Menü erneut. Falls macOS einen Neustart der App verlangt, beachte, dass beim Beenden ein aktiver Timer sofort die Freigaben entzieht.
+      """
+    if alert("Was bedeuten die Punkte?", guide, "Festplattenvollzugriff öffnen") { open(0) }
+  }
+  let scope =
+    "Der Widerruf betrifft die ChatGPT-App auf diesem Mac. macOS entfernt auch frühere Ablehnungen und kann erneut fragen.\n\nBetroffene Bereiche\n"
+    + services.map { $0.1 }.joined(separator: ", ")
+    + ".\n\nNormale Dateirechte und verbundene Onlinedienste bleiben bestehen. Laufende Aufträge werden nicht gestoppt. Beende ChatGPT danach vollständig und öffne es erneut."
+  @discardableResult func alert(_ title: String, _ text: String, _ positive: String? = nil) -> Bool
+  {
+    NSApp.activate(ignoringOtherApps: true)
+    let a = NSAlert()
+    a.messageText = title
+    a.informativeText = text
+    a.addButton(withTitle: positive ?? "OK")
+    if positive != nil { a.addButton(withTitle: "Abbrechen").keyEquivalent = "\u{1b}" }
+    return a.runModal() == .alertFirstButtonReturn
+  }
+  @objc func info() {
+    alert(
+      "Codex Zugriff",
+      scope + "\n\n" + (prefs.string(forKey: "last") ?? "Noch kein Widerruf protokolliert."))
+  }
+  @objc func manual() {
+    let g = generation
+    if alert("ChatGPT die Mac-Freigaben entziehen?", scope, "Jetzt entziehen") && g == generation {
+      revoke()
+    }
+  }
+  @objc func start(_ sender: NSMenuItem) {
+    guard deadline == 0, auth == nil else { return }
+    guard running else {
+      alert("ChatGPT zuerst starten", "Der Timer gilt für die laufende ChatGPT-App.")
+      return
+    }
+    let minutes = sender.tag
+    guard
+      alert(
+        sender.title,
+        "Der Timer erteilt keine Rechte. Gib bei Bedarf einzelne Bereiche selbst in macOS frei. Der Timer endet spätestens beim regulären Beenden einer der beiden Apps. Bei Absturz oder erzwungenem Beenden kann sich der Widerruf bis zum nächsten Start verschieben.\n\n"
+          + scope, "Timer einrichten")
+    else { return }
+    let ctx = LAContext()
+    auth = ctx
+    ctx.evaluatePolicy(
+      .deviceOwnerAuthentication, localizedReason: "Automatischen Widerruf für ChatGPT einrichten"
+    ) { success, _ in
+      DispatchQueue.main.async {
+        guard self.auth === ctx else { return }
+        self.auth = nil
+        guard success, self.running, self.deadline == 0 else {
+          self.tick()
+          return
+        }
+        self.deadline = minutes < 0 ? -1 : Date().timeIntervalSince1970 + Double(minutes * 60)
+        self.clockLimit =
+          minutes < 0 ? nil : ContinuousClock.now.advanced(by: .seconds(minutes * 60))
+        self.tick()
+        self.open(1)
+      }
+    }
+  }
+  func open(_ index: Int) {
+    let key = [
+      "AllFiles", "FilesAndFolders", "Automation", "Accessibility", "ScreenCapture", "Photos",
+    ][index]
+    if !NSWorkspace.shared.open(
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + key)!)
+    {
+      alert("Systemeinstellungen öffnen", "Öffne Datenschutz & Sicherheit und wähle ChatGPT.")
+    }
+  }
+  @objc func settings(_ sender: NSMenuItem) { open(sender.tag) }
+  func revoke(_ show: Bool = true) {
+    guard !busy else { return }
+    busy = true
+    generation += 1
+    auth?.invalidate()
+    auth = nil
+    deadline = 1
+    let errors = reset(tcc)
+    let result =
+      errors.isEmpty
+      ? "macOS hat alle \(services.count) Anfragen zum Widerruf angenommen."
+      : "Fehlgeschlagen für " + errors.joined(separator: ", ") + "."
+    prefs.set(Date().formatted() + " · " + result, forKey: "last")
+    prefs.set(!errors.isEmpty, forKey: "failed")
+    clockLimit = nil
+    deadline = 0
+    busy = false
+    tick()
+    if show {
+      alert(
+        "Widerruf für ChatGPT",
+        result
+          + "\n\nBitte ChatGPT vollständig beenden, neu öffnen und die Einstellungen kontrollieren. Die App kann den effektiven Zugriff nicht auslesen."
+      )
+    }
+  }
+  @objc func quit() { NSApp.terminate(nil) }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if deadline != 0 {
+      revoke(false)
+      if prefs.bool(forKey: "failed")
+        && !alert(
+          "Widerruf unvollständig", prefs.string(forKey: "last") ?? "Bitte prüfen.",
+          "Trotzdem beenden")
+      {
+        return .terminateCancel
+      }
+    }
+    return .terminateNow
+  }
+}
+let app = NSApplication.shared
+let control = Control()
+app.delegate = control
+app.setActivationPolicy(.accessory)
+app.run()

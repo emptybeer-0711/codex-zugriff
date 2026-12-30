@@ -1,0 +1,41 @@
+# Codex Zugriff für macOS
+
+**Du hast ChatGPT deine Downloads sortieren lassen. Braucht es morgen noch Zugriff darauf?**
+
+Mit dieser kleinen Menüleisten-App kannst du ChatGPT bestimmte macOS-Freigaben wieder entziehen. Sofort, nach 15 Minuten, nach einer Stunde oder beim Beenden von ChatGPT. Ein unabhängiges Projekt für die Mac-App mit der Kennung `com.openai.codex`.
+
+## So funktioniert es
+
+- **Nur Downloads abschalten?** Klicke im Schild-Menü auf **Dateien & Ordner**. Das öffnet die Systemeinstellungen. Schalte dort unter ChatGPT den Zugriff auf Downloads aus. Prüfe auch den Festplattenvollzugriff.
+- **Mehrere Rechte auf einmal entziehen?** Wähle **Mac-Freigaben jetzt entziehen**. Lies die Liste und bestätige. Speichere vorher deine Arbeit.
+- **Später automatisch entziehen?** Starte ChatGPT und wähle eine Zeit. Bestätige mit Touch ID oder dem Mac-Passwort. Freigaben erteilst du selbst in macOS. Der Timer erteilt keine Rechte.
+
+**Wichtig:** Der Timer betrifft alle zwölf aufgeführten Bereiche, auch früher erteilte Freigaben. Er endet vorzeitig, wenn du eine der beiden Apps regulär beendest. Nach dem Ruhezustand wird die Frist beim Aufwachen geprüft. Bei einem Absturz oder erzwungenem Beenden kann der Widerruf bis zum nächsten Start von Codex Zugriff ausbleiben.
+
+## Lokal installieren
+
+Du brauchst einen Mac mit aktuellen Xcode Command Line Tools und einer grafischen Sitzung. Bei Bedarf installierst du die Werkzeuge mit `xcode-select --install`.
+
+Lade über **Code → Download ZIP** den Quellcode herunter und entpacke ihn. Öffne das Terminal im entpackten Ordner und führe diese Befehle aus.
+
+```bash
+bash build.sh
+```
+
+Der letzte ausgegebene Pfad führt zur erstellten App. Öffne den Pfad im Finder mit **⌘⇧G**, verschiebe die App in deinen Programme-Ordner und starte sie. Oben in der Menüleiste erscheint ein Schild. Der Build ist lokal signiert und enthält zwei Selbsttests mit Testdaten. Dafür werden keine ChatGPT-Rechte geändert.
+
+## Was zeigen die Punkte?
+
+🟢 Erlaubt · 🔴 Abgelehnt · 🟠 Teilweise · ⚪ Unbekannt
+
+Die Punkte beziehen sich auf lesbare, gespeicherte Entscheidungen für ChatGPT. Ein grauer Punkt heißt, dass eine Angabe fehlt oder nicht eindeutig lesbar ist. Mehrere Ordner oder Apps werden zusammengefasst. Fahre für Details mit der Maus über den Eintrag. Prüfe die wirksamen Rechte unter **Systemeinstellungen → Datenschutz & Sicherheit**.
+
+Die Anzeige liest beim Öffnen des Menüs lokale macOS-Datenschutzdatenbanken schreibgeschützt. Deren internes Format kann sich ändern. Die optionale Einrichtungshilfe erklärt den Festplattenvollzugriff für Codex Zugriff. Dieses weitreichende Recht kann auch den Zugriff auf persönliche Daten ermöglichen. Du kannst es weglassen. Selbst mit diesem Recht können Angaben fehlen.
+
+## Grenzen und Datenschutz
+
+Die App führt Apples `tccutil reset` einzeln für die ChatGPT-Kennung aus. Das entfernt auch frühere Ablehnungen. macOS kann erneut fragen. Nach dem Widerruf ChatGPT vollständig beenden, neu starten und Rechte kontrollieren.
+
+Betroffen sind Festplattenvollzugriff, App-Daten, Dokumente, Schreibtisch, Downloads, Netzlaufwerke, Wechseldatenträger, Automation, Bedienungshilfen, Bildschirmaufnahme, Fotos und das Hinzufügen von Fotos.
+
+Das Werkzeug ist keine vollständige Zugriffssperre. Es beendet keine laufenden Aufträge und ändert weder normale Dateirechte noch die Freigaben separater Terminal-Programme oder verbundener Onlinedienste. Es speichert die Frist und das letzte Befehlsergebnis lokal. Die App selbst benötigt keine Netzwerkverbindung.

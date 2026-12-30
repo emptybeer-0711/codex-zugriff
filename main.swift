@@ -63,6 +63,8 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var auth: LAContext?
   var generation = 0
   var clockLimit: ContinuousClock.Instant?
+  var switching = false
+  var reviewItems = [NSMenuItem]()
   var options = [NSMenuItem]()
   var links = [(NSMenuItem, String)]()
   let notice = NSMenuItem()
@@ -131,6 +133,10 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return i
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
+    if CommandLine.arguments.contains("--check-review") {
+      print(ApprovalUI.diagnostic())
+      exit(0)
+    }
     menu.autoenablesItems = false
     menu.delegate = self
     header("ChatGPT auf diesem Mac", "Du erteilst Rechte in macOS. Der Timer hilft beim Entziehen.")
@@ -147,6 +153,8 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       item(
         "⏱️  Temporären Zugriff einrichten …", "timer", #selector(start(_:)),
         "Wähle einen Zeitraum. Nach dem Timerstart öffnet sich die gewünschte Einstellung."))
+    menu.addItem(.separator())
+    installReviewMenu()
     menu.addItem(.separator())
     header("Einzelne Rechte ändern", "Klick öffnet macOS. Dort schaltest du ChatGPT ein oder aus.")
     notice.isEnabled = false
@@ -169,7 +177,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       "Bei aktivem Timer werden die Freigaben sofort entzogen.")
     if CommandLine.arguments.contains("--check-menu") {
       let actions = menu.items.filter { $0.action != nil }
-      precondition(actions.count == 12 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
+      precondition(actions.count == 14 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
       precondition(links.count == 6 && links.allSatisfy { $0.0.action == #selector(settings(_:)) })
       func verifyDots(_ expected: [NSColor], symbols: String = "●●●●●●") {
         for (i, color) in expected.enumerated() {
@@ -207,7 +215,12 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
         precondition(
           instructions.count == panels.count && (a.accessoryView?.frame.height ?? 0) > 35)
       }
-      print("OK: 12 actions, 6 links, both guides, all durations and status modes")
+      ApprovalUI.test()
+      showMode(.ask)
+      precondition(reviewItems.map { $0.state } == [.on, .off])
+      showMode(nil)
+      precondition(reviewItems.allSatisfy { $0.state == .off })
+      print("OK: 14 actions, 6 links, both guides, all durations and status modes")
       exit(0)
     }
     bar.menu = menu
@@ -232,6 +245,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func menuWillOpen(_ menu: NSMenu) {
     tick()
     refreshLabels()
+    readMode()
   }
   func tick() {
     guard !busy else { return }

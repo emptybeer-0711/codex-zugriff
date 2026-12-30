@@ -9,12 +9,12 @@ cat > "$a/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Codex Zugriff</string>
 <key>CFBundleExecutable</key><string>CodexZugriff</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.7</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>1.8</string>
+<key>CFBundleVersion</key><string>9</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-swiftc -module-cache-path "$out/cache" -O main.swift Status.swift -o "$a/Contents/MacOS/CodexZugriff"
+swiftc -module-cache-path "$out/cache" -O main.swift Status.swift Approval.swift -o "$a/Contents/MacOS/CodexZugriff"
 codesign -s - "$a"
 codesign --verify --strict "$a"
 "$a/Contents/MacOS/CodexZugriff" --self-test

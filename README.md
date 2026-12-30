@@ -13,6 +13,19 @@ Mit dieser kleinen Menüleisten-App kannst du ChatGPT bestimmte macOS-Freigaben 
 
 **Wichtig:** Der Timer betrifft alle zwölf aufgeführten Bereiche, auch früher erteilte Freigaben. Er endet vorzeitig, wenn du eine der beiden Apps regulär beendest. Nach dem Ruhezustand wird die Frist beim Aufwachen geprüft. Bei einem Absturz oder erzwungenem Beenden kann der Widerruf bis zum nächsten Start von Codex Zugriff ausbleiben.
 
+## Automatische Freigabe im geöffneten Chat (experimentell)
+
+Öffne den gewünschten Chat in der ChatGPT-Mac-App und lass ihn im Vordergrund. Wähle im Schild-Menü unter **Automatische Freigabe** einen Modus.
+
+- **Aus · Mich fragen** wählt „Ask for approval“. Normale Arbeit innerhalb des Projekts kann weiterhin ohne Rückfrage laufen.
+- **Ein · Automatisch prüfen** wählt nach Bestätigung „Approve for me“. Dabei können geeignete Aktionen auch außerhalb des Projekts ohne persönliche Rückfrage genehmigt werden.
+
+**Der Timer für Mac-Freigaben ändert diesen Modus nicht.** Stelle ihn bei Bedarf selbst wieder auf „Aus“. Prüfe die Einstellung beim Wechsel des Chats erneut.
+
+Die optionale Funktion braucht unter **Datenschutz & Sicherheit → Bedienungshilfen** die Freigabe für **Codex Zugriff**. Diese weitreichende Erlaubnis ermöglicht die Steuerung anderer Apps. Dazu ist kein Festplattenvollzugriff nötig. Die App sucht im aktiven ChatGPT-Fenster nach den Bedienelementen und simuliert keine Tastatureingaben. Während des Umschaltens im selben Chat bleiben. Bestätigungsdialoge von ChatGPT bleiben dir überlassen.
+
+Ein Häkchen zeigt den beim Öffnen erkannten Modus. Fehlt es, ist der Zustand unbestätigt. Änderungen an ChatGPT, Sprache, Fenstergröße oder verwaltete Profile können die Erkennung verhindern. Prüfe dann das Berechtigungsmenü unter dem Eingabefeld und wähle den Modus dort selbst. Die App wählt keinen Vollzugriff.
+
 ## Lokal installieren
 
 Du brauchst einen Mac mit aktuellen Xcode Command Line Tools und einer grafischen Sitzung. Bei Bedarf installierst du die Werkzeuge mit `xcode-select --install`.

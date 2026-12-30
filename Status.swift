@@ -22,12 +22,16 @@ enum PermissionStatus {
     return "Teilweise"
   }
   // Read only the desktop app's recorded decisions. Absence is never a denial.
-  static func query(_ db: OpaquePointer) -> Records? {
+  static func query(_ db: OpaquePointer, client: String = target) -> Records? {
     var stmt: OpaquePointer?
     let sql =
-      "SELECT service,auth_value FROM access WHERE client='com.openai.codex' AND client_type=0"
+      "SELECT service,auth_value FROM access WHERE client=? AND client_type=0"
     guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
     defer { sqlite3_finalize(stmt) }
+    guard
+      sqlite3_bind_text(stmt, 1, client, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        == SQLITE_OK
+    else { return nil }
     var result = [String: [Int]]()
     while true {
       switch sqlite3_step(stmt) {
@@ -41,13 +45,13 @@ enum PermissionStatus {
       }
     }
   }
-  static func read(_ path: String) -> Records? {
+  static func read(_ path: String, client: String = target) -> Records? {
     var db: OpaquePointer?
     defer { sqlite3_close(db) }
     guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let handle = db else {
       return nil
     }
-    return query(handle)
+    return query(handle, client: client)
   }
   static func labels() -> [String] {
     let path = "/Library/Application Support/com.apple.TCC/TCC.db"
@@ -74,6 +78,8 @@ enum PermissionStatus {
         "CREATE TABLE access(client,client_type,service,auth_value); INSERT INTO access VALUES ('com.openai.codex',0,'test',2),('other',0,'test',0);",
         nil, nil, nil) == SQLITE_OK)
     precondition(query(db!) == ["test": [2]])
+    precondition(query(db!, client: "other") == ["test": [0]])
+    precondition(query(db!, client: "unknown") == [:])
     precondition(sqlite3_exec(db, "DELETE FROM access", nil, nil, nil) == SQLITE_OK)
     precondition(query(db!) == [:])
     precondition(labels(system: [:], user: [:]).allSatisfy { $0 == absent })

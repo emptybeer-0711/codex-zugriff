@@ -4,6 +4,14 @@
 
 Mit dieser kleinen Menüleisten-App kannst du ChatGPT bestimmte macOS-Freigaben wieder entziehen. Sofort, nach 15 Minuten, nach einer Stunde oder beim Beenden von ChatGPT. Ein unabhängiges Projekt für die Mac-App mit der Kennung `com.openai.codex`.
 
+## Rechte prüfen
+
+Wähle im Schild-Menü **Rechte prüfen …**. Bei jedem Klick entsteht eine neue Momentaufnahme mit Uhrzeit. Sie zeigt die gespeicherten macOS-Entscheidungen für ChatGPT und Codex Zugriff in zwei Spalten. Neben den zwölf Bereichen des Widerrufs enthält der Bericht Kamera, Mikrofon, Kontakte und Kalender. Diese vier zusätzlichen Bereiche prüft die App nur.
+
+Die Kopfzeile nennt die Anzahl lesbarer Datenbanken. Bei **0 von 2** ist der ChatGPT-Status unbekannt. Die eigenen Bedienungshilfen kann das Werkzeug separat direkt prüfen. Für den Freigabemodus öffne den gewünschten Chat im Vordergrund, bevor du den Check startest.
+
+Der Check ändert keine Berechtigungen und testet keine privaten Dateien. Es gibt keine automatische Speicherung des Berichts. **Bericht kopieren** legt ihn auf deinen Wunsch in die Zwischenablage. Prüfe ihn vor dem Teilen.
+
 ## So funktioniert es
 
 - **Nur Downloads abschalten?** Klicke im Schild-Menü auf **Dateien & Ordner**. Das öffnet die Systemeinstellungen. Schalte dort unter ChatGPT den Zugriff auf Downloads aus. Prüfe auch den Festplattenvollzugriff.
@@ -49,7 +57,7 @@ Keines der beiden Zeichen bestätigt eine Sperre.
 
 Die Punkte beziehen sich auf lesbare, gespeicherte Entscheidungen für ChatGPT. Bei unvollständiger Abfrage zählen nur die tatsächlich gefundenen Einträge. Mehrere Ordner oder Apps werden zusammengefasst. Fahre für Details mit der Maus über den Eintrag. Prüfe die wirksamen Rechte unter **Systemeinstellungen → Datenschutz & Sicherheit**.
 
-Die Anzeige liest beim Öffnen des Menüs lokale macOS-Datenschutzdatenbanken schreibgeschützt. Deren internes Format kann sich ändern. Die optionale Einrichtungshilfe erklärt den Festplattenvollzugriff für Codex Zugriff. Dieses weitreichende Recht kann auch den Zugriff auf persönliche Daten ermöglichen. Du kannst es weglassen. Selbst mit diesem Recht können Angaben fehlen.
+Die Anzeige liest beim Öffnen des Menüs lokale macOS-Datenschutzdatenbanken schreibgeschützt. Der Rechte-Check berücksichtigt zusätzlich die eigene App-Kennung. Deren internes Format kann sich ändern. Die optionale Einrichtungshilfe erklärt den Festplattenvollzugriff für Codex Zugriff. Dieses weitreichende Recht kann auch den Zugriff auf persönliche Daten ermöglichen. Du kannst es weglassen. Selbst mit diesem Recht können Angaben fehlen.
 
 ## Grenzen und Datenschutz
 

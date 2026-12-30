@@ -59,6 +59,8 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var running: Bool {
     !NSRunningApplication.runningApplications(withBundleIdentifier: target).isEmpty
   }
+  var auditWindow: NSWindow?
+  var scanning = false
   var busy = false
   var auth: LAContext?
   var generation = 0
@@ -137,12 +139,20 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       print(ApprovalUI.diagnostic())
       exit(0)
     }
+    if CommandLine.arguments.contains("--audit-summary") {
+      let report = AccessReport.scan()
+      print(report.summary)
+      exit(0)
+    }
     menu.autoenablesItems = false
     menu.delegate = self
     header("ChatGPT auf diesem Mac", "Du erteilst Rechte in macOS. Der Timer hilft beim Entziehen.")
     status.toolTip = "Ein aktiver Timer erfasst auch zuvor gewährte Freigaben."
     status.isEnabled = false
     menu.addItem(status)
+    item(
+      "Rechte prüfen …", "checklist", #selector(audit),
+      "Zeigt die gespeicherten Freigaben für ChatGPT und Codex Zugriff. Ändert keine Rechte.")
     item(
       "🔴  Zugriff entziehen …", "hand.raised", #selector(manual),
       "Zeigt die zwölf Bereiche vor dem gemeinsamen Widerruf.")
@@ -177,7 +187,7 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
       "Bei aktivem Timer werden die Freigaben sofort entzogen.")
     if CommandLine.arguments.contains("--check-menu") {
       let actions = menu.items.filter { $0.action != nil }
-      precondition(actions.count == 14 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
+      precondition(actions.count == 15 && actions.allSatisfy { !($0.toolTip ?? "").isEmpty })
       precondition(links.count == 6 && links.allSatisfy { $0.0.action == #selector(settings(_:)) })
       func verifyDots(_ expected: [NSColor], symbols: String = "●●●●●●") {
         for (i, color) in expected.enumerated() {
@@ -215,12 +225,13 @@ final class Control: NSObject, NSApplicationDelegate, NSMenuDelegate {
         precondition(
           instructions.count == panels.count && (a.accessoryView?.frame.height ?? 0) > 35)
       }
+      AccessReport.test()
       ApprovalUI.test()
       showMode(.ask)
       precondition(reviewItems.map { $0.state } == [.on, .off])
       showMode(nil)
       precondition(reviewItems.allSatisfy { $0.state == .off })
-      print("OK: 14 actions, 6 links, both guides, all durations and status modes")
+      print("OK: rights check, 15 actions, 6 links, both guides, all durations and status modes")
       exit(0)
     }
     bar.menu = menu
